@@ -1,10 +1,11 @@
 /* Nieuwe echo? Zet de foto naast index.html en vul bij de juiste rij `image` en `date` in; `meta` is optioneel.
-   `video` speelt af bij klikken, `scratch: true` maakt er een kraskaart van en `status` verschijnt na het krassen. */
+   `video` speelt af bij klikken, `scratch: true` maakt er een kraskaart van en `status` verschijnt na het krassen.
+   `size` toont het formaat, `gender: 'boy'` zet de gender-reveal knop op de kaart. Alleen de nieuwste echo ademt. */
 const ECHOS = [
   { date: '12 oktober 2026', meta: '8 weken en 4 dagen', image: 'echo-01.jpg' },
   { date: '6 november 2026', meta: '12 weken en 1 dag', image: 'echo-02.jpg', video: 'echo-02.mp4', scratch: true },
-  { date: '± 4 december 2026', meta: 'Rond 16 weken' },
-  { date: '± 4 januari 2027', meta: 'Rond 20 weken' },
+  { date: '4 december 2026', meta: '16 weken en 1 dag', size: 'avocado 🥑', image: 'echo-03.jpg', scratch: true, gender: 'boy' },
+  { date: '± eind december 2026', meta: 'Rond 20 weken' },
   { date: '± maart 2027', meta: 'Rond 30 weken' },
   { date: '± april 2027', meta: 'Rond 36 weken' },
 ];
@@ -13,7 +14,7 @@ const DUE_DATE = new Date(2027, 4, 20);
 const $ = (id) => document.getElementById(id);
 
 /* Bewaard op dit toestel; werkt de opslag niet (privévenster), dan valt alles stil terug op de gewone weergave. */
-const SKIP_KEY = 'babyforlife-skip-intro', SCRATCH_KEY = 'babyforlife-scratched';
+const SKIP_KEY = 'babyforlife-skip-intro', SCRATCH_KEY = 'babyforlife-scratched', GENDER_KEY = 'babyforlife-gender';
 const store = {
   get(key) { try { return localStorage.getItem(key); } catch (e) { return null; } },
   set(key, value) {
@@ -77,7 +78,8 @@ ECHOS.forEach((original, i) => {
   /* Wie het vinkje aanzette, krijgt een al gekraste echo meteen open te zien. */
   const echo = original.scratch && returning && scratched.includes(original.image) ? { ...original, scratch: false } : original;
   const card = document.createElement('article');
-  card.className = 'card' + (echo.image && !echo.scratch ? ' card--done' : '') + (echo.scratch ? ' card--scratch' : '');
+  const newest = i === ECHOS.map((e) => !!e.image).lastIndexOf(true);
+  card.className = 'card' + (echo.image && !echo.scratch ? ' card--done' : '') + (echo.scratch && newest ? ' card--scratch' : '');
   const skip = echo.scratch ? ' tabindex="-1"' : '';
   const actions = `<div class="card__actions">
       <button class="card__action card__action--play" type="button" aria-label="Video van echo ${i + 1} afspelen"${skip}><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></button>
@@ -98,8 +100,59 @@ ECHOS.forEach((original, i) => {
     <div class="card__body">
       <p class="card__tag">${tag(!echo.scratch)}</p>
       <p class="card__date">${echo.date}</p>
+      ${echo.size ? `<p class="card__size">Size: ${echo.size}</p>` : ''}
       <p class="card__meta">${echo.meta || ''}</p>
+      ${echo.gender ? '<button class="gender" type="button"><span class="gender__text"></span></button>' : ''}
     </div>`;
+  let unlockGender = null, afterAppend = null;
+  if (echo.gender) {
+    const button = card.querySelector('.gender');
+    const text = button.querySelector('.gender__text');
+    /* Eén vloeiende vorm: bolletjes en schacht smelten samen via een "goo"-filter in SVG. */
+    const drawShape = () => {
+      const P = button.offsetWidth + (button.classList.contains('is-boy') ? 26 : 0), id = `goo${i}`;
+      const old = button.querySelector('.gender__shape');
+      if (old) old.remove();
+      button.insertAdjacentHTML('afterbegin', `<svg class="gender__shape" width="${P}" height="76" viewBox="0 0 ${P} 76" aria-hidden="true">
+        <defs>
+          <filter id="${id}"><feGaussianBlur stdDeviation="4"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -8"/></filter>
+          <linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#72bbff"/><stop offset="1" stop-color="#2f86e6"/></linearGradient>
+        </defs>
+        <g filter="url(#${id})" fill="url(#${id}g)">
+          <rect x="24" y="18" width="${P - 28}" height="40" rx="20"/>
+          <circle class="gender__ball" cx="22" cy="21" r="17"/>
+          <circle class="gender__ball" cx="22" cy="55" r="17"/>
+        </g>
+        <path d="M${P - 46} 22 Q${P - 53} 38 ${P - 46} 54" fill="none" stroke="#2470cc" stroke-width="3" stroke-linecap="round" opacity=".7"/>
+        <rect x="40" y="24" width="${Math.max(0, P - 104)}" height="5" rx="2.5" fill="#fff" opacity=".28"/>
+      </svg>`);
+    };
+    const reveal = (party) => {
+      drawShape();
+      button.classList.add('is-boy');
+      button.disabled = true;
+      text.textContent = "It's a boy! 💙";
+      if (!party) return;
+      const r = button.getBoundingClientRect();
+      confetti.at(r.left + r.width / 2, r.top + r.height / 2, ['#4fb3ff', '#bde6ff', '#ffffff', '#2f86e6']);
+      store.set(GENDER_KEY, '1');
+    };
+    /* Pas te gebruiken nadat de echo is opengekrast. */
+    unlockGender = () => {
+      button.disabled = false;
+      button.classList.add('is-unlocked');
+      text.textContent = 'Click to reveal gender';
+    };
+    if (echo.scratch) {
+      button.disabled = true;
+      text.textContent = '🔒 Kras eerst de echo';
+    } else {
+      unlockGender();
+      if (returning && store.get(GENDER_KEY) === '1') afterAppend = () => reveal(false);
+    }
+    button.addEventListener('click', () => reveal(true));
+    addEventListener('resize', () => { if (button.classList.contains('is-boy')) drawShape(); });
+  }
   if (echo.image) {
     const caption = echo.status ? `${echo.date} · ${echo.status.toLowerCase()}` : echo.date;
     card.querySelector('.card__open').addEventListener('click', () => openLightbox(echo.image, caption, echo.video));
@@ -116,9 +169,11 @@ ECHOS.forEach((original, i) => {
       if (!scratched.includes(echo.image)) store.set(SCRATCH_KEY, JSON.stringify(scratched.concat(echo.image)));
       const r = card.querySelector('.card__media').getBoundingClientRect();
       confetti.at(r.left + r.width / 2, r.top + r.height / 2);
+      if (unlockGender) unlockGender();
     });
   }
   rail.appendChild(card);
+  if (afterAppend) afterAppend();
 });
 function updateCount() {
   const card = rail.firstElementChild;
@@ -145,7 +200,7 @@ const confetti = (() => {
   }
   addEventListener('resize', size);
   size();
-  function burst(x, y, count, angle, spread, speed) {
+  function burst(x, y, count, angle, spread, speed, palette = colors) {
     for (let i = 0; i < count; i++) {
       const a = angle + (Math.random() - 0.5) * spread;
       const v = speed * (0.45 + Math.random() * 0.75);
@@ -154,7 +209,7 @@ const confetti = (() => {
         vx: Math.cos(a) * v, vy: Math.sin(a) * v,
         w: 5 + Math.random() * 7, h: 4 + Math.random() * 9,
         round: Math.random() < 0.25,
-        color: colors[(Math.random() * colors.length) | 0],
+        color: palette[(Math.random() * palette.length) | 0],
         rot: Math.random() * 6.28, spin: (Math.random() - 0.5) * 0.3,
         flip: Math.random() * 6.28, flipSpeed: 0.08 + Math.random() * 0.2,
         life: 1,
@@ -194,8 +249,8 @@ const confetti = (() => {
       const W = innerWidth;
       for (let i = 0; i < 7; i++) burst(Math.random() * W, -20, 12, 1.57, 0.8, 4);
     },
-    at(x, y) {
-      burst(x, y, 70, -1.57, 6.28, 9);
+    at(x, y, palette) {
+      burst(x, y, 70, -1.57, 6.28, 9, palette);
     },
   };
 })();
