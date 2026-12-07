@@ -14,7 +14,7 @@ const DUE_DATE = new Date(2027, 4, 20);
 const $ = (id) => document.getElementById(id);
 
 /* Bewaard op dit toestel; werkt de opslag niet (privévenster), dan valt alles stil terug op de gewone weergave. */
-const SKIP_KEY = 'babyforlife-skip-intro', SCRATCH_KEY = 'babyforlife-scratched', GENDER_KEY = 'babyforlife-gender';
+const SKIP_KEY = 'babyforlife-skip-intro', SCRATCH_KEY = 'babyforlife-scratched';
 const store = {
   get(key) { try { return localStorage.getItem(key); } catch (e) { return null; } },
   set(key, value) {
@@ -104,7 +104,7 @@ ECHOS.forEach((original, i) => {
       <p class="card__meta">${echo.meta || ''}</p>
       ${echo.gender ? '<button class="gender" type="button"><span class="gender__text"></span></button>' : ''}
     </div>`;
-  let unlockGender = null, afterAppend = null;
+  let unlockGender = null;
   if (echo.gender) {
     const button = card.querySelector('.gender');
     const text = button.querySelector('.gender__text');
@@ -127,15 +127,22 @@ ECHOS.forEach((original, i) => {
         <rect x="40" y="24" width="${Math.max(0, P - 104)}" height="5" rx="2.5" fill="#fff" opacity=".28"/>
       </svg>`);
     };
-    const reveal = (party) => {
+    const reveal = () => {
       drawShape();
       button.classList.add('is-boy');
       button.disabled = true;
       text.textContent = "It's a boy! 💙";
-      if (!party) return;
       const r = button.getBoundingClientRect();
       confetti.at(r.left + r.width / 2, r.top + r.height / 2, ['#4fb3ff', '#bde6ff', '#ffffff', '#2f86e6']);
-      store.set(GENDER_KEY, '1');
+      /* Na 3 seconden weer de gewone knop, zodat de volgende het ook kan onthullen. */
+      setTimeout(() => {
+        button.classList.remove('is-boy');
+        unlockGender();
+        setTimeout(() => {
+          const shape = button.querySelector('.gender__shape');
+          if (shape && !button.classList.contains('is-boy')) shape.remove();
+        }, 700);
+      }, 3000);
     };
     /* Pas te gebruiken nadat de echo is opengekrast. */
     unlockGender = () => {
@@ -148,9 +155,8 @@ ECHOS.forEach((original, i) => {
       text.textContent = '🔒 Kras eerst de echo';
     } else {
       unlockGender();
-      if (returning && store.get(GENDER_KEY) === '1') afterAppend = () => reveal(false);
     }
-    button.addEventListener('click', () => reveal(true));
+    button.addEventListener('click', reveal);
     addEventListener('resize', () => { if (button.classList.contains('is-boy')) drawShape(); });
   }
   if (echo.image) {
@@ -173,7 +179,6 @@ ECHOS.forEach((original, i) => {
     });
   }
   rail.appendChild(card);
-  if (afterAppend) afterAppend();
 });
 function updateCount() {
   const card = rail.firstElementChild;
