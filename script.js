@@ -2,11 +2,11 @@
    `video` speelt af bij klikken, `scratch: true` maakt er een kraskaart van en `status` verschijnt na het krassen.
    `size` toont het formaat, `gender: 'boy'` zet de gender-reveal knop op de kaart. Alleen de nieuwste echo ademt. */
 const ECHOS = [
-  { date: '12 oktober 2026', meta: '8 weken en 4 dagen', image: 'echo-01.jpg' },
-  { date: '6 november 2026', meta: '12 weken en 1 dag', image: 'echo-02.jpg', video: 'echo-02.mp4', scratch: true },
+  { date: '12 oktober 2026', meta: '8 weken en 4 dagen', size: 'raspberry 🍓', image: 'echo-01.jpg' },
+  { date: '6 november 2026', meta: '12 weken en 1 dag', size: 'lime 🍋‍🟩', image: 'echo-02.jpg', video: 'echo-02.mp4', scratch: true },
   { date: '4 december 2026', meta: '16 weken en 1 dag', size: 'avocado 🥑', image: 'echo-03.jpg', scratch: true, gender: 'boy' },
-  { date: '± eind december 2026', meta: 'Rond 20 weken' },
-  { date: '± maart 2027', meta: 'Rond 30 weken' },
+  { date: '± 4 januari 2027', meta: 'Rond 20 weken' },
+  { date: '± 12 maart 2027', meta: 'Rond 30 weken' },
   { date: '± april 2027', meta: 'Rond 36 weken' },
 ];
 
@@ -336,7 +336,13 @@ function initScene() {
   dateValue.setAttribute('aria-label', text);
   dateValue.innerHTML = [...text].map((c) => `<span class="ch" aria-hidden="true">${c}</span>`).join('');
 
-  const foil = makeFoil($('foil'));
+  /* Wie echt krast in plaats van te scrollen, gaat na de helft vanzelf door naar "U…". */
+  const foil = makeFoil($('foil'), () => {
+    if (tl.time() > 3) return;
+    const stop = document.querySelectorAll('.snap')[3];
+    if (stop) scrollTo({ top: stop.offsetTop, behavior: 'smooth' });
+    setTimeout(() => foil.clearScratches(), 1500);
+  });
 
   const stage = $('stage'), logos = $('logos');
   const logosOffset = () => stage.offsetHeight / 2 - (logos.offsetTop + logos.offsetHeight / 2);
@@ -490,21 +496,25 @@ function holdScroll(ms) {
   }, ms);
 }
 
-/* Zilverfolie die langs een zigzag wordt weggekrast, gestuurd door `progress`. */
-function makeFoil(canvas) {
+/* Zilverfolie die langs een zigzag wordt weggekrast, gestuurd door `progress` (scrollen),
+   en die je ook zelf met je vinger kunt wegkrassen; vanaf de helft roept hij `onScratched` aan. */
+function makeFoil(canvas, onScratched) {
   const ctx = canvas.getContext('2d');
   const sheet = document.createElement('canvas');
-  const state = { progress: 0, draw, resize };
-  let W = 0, H = 0, points = [], total = 0;
+  const mask = document.createElement('canvas'); // eigen krassen, als ondoorzichtige lijnen
+  const m = mask.getContext('2d');
+  const state = { progress: 0, pointer: null, draw, resize, clearScratches };
+  let W = 0, H = 0, points = [], total = 0, last = null, moves = 0, reported = false;
 
   function resize() {
     const r = canvas.getBoundingClientRect();
     if (!r.width) return;
     const dpr = Math.min(devicePixelRatio || 1, 2);
     W = r.width; H = r.height;
-    canvas.width = sheet.width = W * dpr;
-    canvas.height = sheet.height = H * dpr;
+    canvas.width = sheet.width = mask.width = W * dpr;
+    canvas.height = sheet.height = mask.height = H * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    m.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const s = sheet.getContext('2d');
     s.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -540,28 +550,31 @@ function makeFoil(canvas) {
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, W, H);
     ctx.drawImage(sheet, 0, 0, W, H);
-    if (state.progress <= 0) return;
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.drawImage(mask, 0, 0, W, H);
 
     let remaining = total * state.progress, tip = points[0];
-    ctx.globalCompositeOperation = 'destination-out';
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = W / 7.2;
-    ctx.beginPath();
-    ctx.moveTo(points[0][0], points[0][1]);
-    for (let i = 1; i < points.length && remaining > 0; i++) {
-      const [ax, ay] = points[i - 1], [bx, by] = points[i];
-      const len = Math.hypot(bx - ax, by - ay), f = Math.min(1, remaining / len);
-      tip = [ax + (bx - ax) * f, ay + (by - ay) * f];
-      ctx.lineTo(tip[0], tip[1]);
-      remaining -= len;
+    if (state.progress > 0) {
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = W / 7.2;
+      ctx.beginPath();
+      ctx.moveTo(points[0][0], points[0][1]);
+      for (let i = 1; i < points.length && remaining > 0; i++) {
+        const [ax, ay] = points[i - 1], [bx, by] = points[i];
+        const len = Math.hypot(bx - ax, by - ay), f = Math.min(1, remaining / len);
+        tip = [ax + (bx - ax) * f, ay + (by - ay) * f];
+        ctx.lineTo(tip[0], tip[1]);
+        remaining -= len;
+      }
+      ctx.stroke();
     }
-    ctx.stroke();
     ctx.globalCompositeOperation = 'source-over';
 
-    /* Het muntje dat krast */
-    if (state.progress < 0.98) {
-      const R = H * 0.15, x = Math.min(W - R, Math.max(R, tip[0])), y = Math.min(H - R, Math.max(R, tip[1]));
+    /* Het muntje dat krast: onder de vinger, of anders aan het eind van de zigzag */
+    const at = state.pointer || (state.progress < 0.98 ? tip : null);
+    if (at) {
+      const R = H * 0.15, x = Math.min(W - R, Math.max(R, at[0])), y = Math.min(H - R, Math.max(R, at[1]));
       const coin = ctx.createRadialGradient(x - R * 0.35, y - R * 0.4, R * 0.1, x, y, R);
       coin.addColorStop(0, '#fff4cf'); coin.addColorStop(0.55, '#f0cb74'); coin.addColorStop(1, '#b5852e');
       ctx.fillStyle = coin;
@@ -572,6 +585,46 @@ function makeFoil(canvas) {
       ctx.fillText('€', x, y + R * 0.06);
     }
   }
+
+  function clearScratches() {
+    m.clearRect(0, 0, W, H);
+    reported = false;
+    draw();
+  }
+  function point(e) {
+    const r = canvas.getBoundingClientRect();
+    return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height];
+  }
+  function scratch(to) {
+    m.lineCap = 'round';
+    m.lineJoin = 'round';
+    m.lineWidth = W * 0.13;
+    m.beginPath();
+    m.moveTo(...(last || to));
+    m.lineTo(...to);
+    m.stroke();
+    last = state.pointer = to;
+    draw();
+    if (!reported && ++moves % 6 === 0 && cleared() > 0.5) {
+      reported = true;
+      if (onScratched) onScratched();
+    }
+  }
+  function cleared() {
+    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    let clear = 0, count = 0;
+    for (let i = 3; i < data.length; i += 4 * 8) { count++; if (data[i] < 20) clear++; }
+    return clear / count;
+  }
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    last = null;
+    scratch(point(e));
+  });
+  canvas.addEventListener('pointermove', (e) => { if (last) scratch(point(e)); });
+  const release = () => { last = state.pointer = null; draw(); };
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', release);
 
   resize();
   if (document.fonts) document.fonts.ready.then(() => { resize(); });

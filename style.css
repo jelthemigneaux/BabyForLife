@@ -356,6 +356,8 @@ main { transition: opacity .4s ease-out; }
 /* De intro ligt boven het eindbeeld, maar laat klikken door; alleen de knop zelf vangt ze op. */
 .anim .intro { z-index: 3; pointer-events: none; }
 .anim .skip-btn { pointer-events: auto; }
+/* Het lot zelf kun je ook echt krassen; daar scrollt een veeg dus niet. */
+.anim .foil { pointer-events: auto; touch-action: none; cursor: crosshair; }
 .anim.returning .skip-btn {
   display: inline-flex; align-items: center; gap: 7px;
   padding: 9px 16px;
