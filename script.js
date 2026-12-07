@@ -297,8 +297,20 @@ function showDeliveryStatus() {
 }
 
 /* ---------- Scroll-scène ---------- */
-const canAnimate = window.gsap && window.ScrollTrigger && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-if (canAnimate) initScene();
+/* De scène speelt ook bij "Beperk beweging" (iPhone): ze beweegt alleen mee met het eigen scrollen.
+   Enkel de doorlopende sierbewegingen vallen dan weg (zie style.css). */
+const canAnimate = window.gsap && window.ScrollTrigger;
+if (canAnimate) {
+  try {
+    initScene();
+  } catch (e) {
+    /* Loopt er op een toestel toch iets mis, dan staat alles gewoon onder elkaar in plaats van half kapot. */
+    console.error(e);
+    ScrollTrigger.getAll().forEach((t) => t.kill());
+    $('track').style.height = '';
+    document.documentElement.classList.remove('anim', 'snapping');
+  }
+}
 
 /* Laadscherm weg zodra de letters, echo en lettertypes klaar zijn, of na maximaal 2,5 seconden. */
 const ready = [...document.querySelectorAll('#baby img, #mig img, #echo img')].map((img) => img.decode().catch(() => {}));
